@@ -1,172 +1,308 @@
-import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { readingApi } from '../services/api'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
-import { format } from 'date-fns'
+import { Link } from 'react-router-dom'
+import {
+  ArrowRight,
+  CalendarCheck,
+  ClipboardList,
+  Droplets,
+  FileText,
+  Gauge,
+  History,
+  TriangleAlert,
+  UserPlus,
+  Users,
+} from 'lucide-react'
+import { useReadingIndex, useReadings, useWargaList } from '../hooks/useData'
+import { usePeriodParam } from '../hooks/usePeriodParam'
+import { Card, CardHeader, PageHeader } from '../components/ui/Card'
+import { StatCard } from '../components/ui/StatCard'
+import { PeriodPicker } from '../components/ui/FilterControls'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Skeleton } from '../components/ui/Skeleton'
+import { StatusBadge } from '../components/ui/StatusBadge'
+import { ConsumptionChart } from '../components/domain/ConsumptionChart'
+import { InstallCard } from '../components/domain/InstallCard'
+import { fmtM3, fmtNum, initials, pctChange, timeAgo } from '../lib/format'
+import { MONTHS_SHORT, formatPeriod, periodSearch, prevPeriod } from '../lib/period'
+import { buttonClass } from '../lib/cn'
 
 export default function Dashboard() {
-  const { data: readings, isLoading } = useQuery({ queryKey: ['readings'], queryFn: readingApi.getAll })
-//   console.log({ readings })
+  const [period, setPeriod] = usePeriodParam()
+  const { data: wargas, isLoading: loadingWarga } = useWargaList()
+  const { data: readings, isLoading: loadingReadings, isError } = useReadings()
+  const index = useReadingIndex()
+  const loading = loadingWarga || loadingReadings
 
-  // Hitung total pemakaian air per bulan dengan useMemo
-  // Rule: pemakaian bulan ini = meteran bulan lalu - meteran bulan ini
-  const usagePerMonth = useMemo(() => {
-    const result: { month: string; usage: number }[] = []
-    
-    // Group readings by warga_id and bulan for easier access
-    const readingsByWargaAndMonth = new Map<string, Map<number, number>>()
-    readings?.forEach((r: any) => {
-      if (!readingsByWargaAndMonth.has(r.warga_id)) {
-        readingsByWargaAndMonth.set(r.warga_id, new Map())
-      }
-      readingsByWargaAndMonth.get(r.warga_id)!.set(r.bulan, r.meteran)
+  const stats = useMemo(() => {
+    const list = wargas ?? []
+    const ids = list.map((w) => w.id)
+    const prev = prevPeriod(period)
+    const recorded = list.filter((w) => index.get(w.id, period)).length
+    const now = index.total(ids, period)
+    const before = index.total(ids, prev)
+    let ytd = 0
+    for (let m = 1; m <= period.bulan; m++) ytd += index.total(ids, { tahun: period.tahun, bulan: m }).total
+
+    const issues = list
+      .map((w) => ({ warga: w, issue: index.issue(w.id, period), usage: index.usage(w.id, period) }))
+      .filter((x) => x.issue)
+    const top = list
+      .map((w) => ({ warga: w, usage: index.usage(w.id, period) }))
+      .filter((x): x is { warga: typeof x.warga; usage: number } => x.usage !== null && x.usage >= 0)
+      .sort((a, b) => b.usage - a.usage)
+      .slice(0, 5)
+
+    const chart = Array.from({ length: 12 }, (_, i) => {
+      const cur = index.total(ids, { tahun: period.tahun, bulan: i + 1 })
+      const old = index.total(ids, { tahun: period.tahun - 1, bulan: i + 1 })
+      return { label: MONTHS_SHORT[i], current: cur.count ? cur.total : null, previous: old.count ? old.total : null }
     })
-    // console.log({ readingsByWargaAndMonth })
 
-    for (let bulan = 1; bulan <= 12; bulan++) {
-      let totalUsage = 0
-      
-      // Calculate usage for each warga
-      readingsByWargaAndMonth.forEach((monthlyReadings, wargaId) => {
-        const currentMonthReading = monthlyReadings.get(bulan)
-        const previousMonthReading = monthlyReadings.get(bulan + 1)
-        console.log({ wargaId, bulan, currentMonthReading, previousMonthReading })
-        
-        // Only calculate if both readings exist
-        if (currentMonthReading !== undefined && previousMonthReading !== undefined) {
-          // Usage = previous month meter - current month meter
-          const usage = previousMonthReading - currentMonthReading
-          // console.log({ wargaId, bulan, usage })
-          if (usage > 0) { // Only count positive usage
-            totalUsage += usage
-          }
-        }
-      })
-      
-      result.push({ month: format(new Date(2026, bulan - 1), 'MMM'), usage: totalUsage })
-      // console.log({ month: format(new Date(2026, bulan - 1), 'MMM'), usage: totalUsage })
-    }
-    
-    return result
-  }, [readings])
+    return { total: list.length, recorded, pending: list.length - recorded, now, before, ytd, issues, top, chart }
+  }, [wargas, index, period])
 
-  if (isLoading) return <div className="p-4">Memuat grafik...</div>
+  const recent = useMemo(
+    () =>
+      (readings ?? [])
+        .filter((r) => r.created_at)
+        .sort((a, b) => (b.created_at! > a.created_at! ? 1 : -1))
+        .slice(0, 6),
+    [readings],
+  )
+
+  const progress = stats.total ? Math.round((stats.recorded / stats.total) * 100) : 0
+  const catatLink = `/catat${periodSearch(period)}`
+  const hasAnyReading = (readings?.length ?? 0) > 0
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
-      {/* Header */}
-      <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
-        <div className="flex items-center justify-between mb-2">
-          <h1 className="text-2xl font-bold text-gray-800">Dashboard Pemakaian Air</h1>
-          <div className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-semibold">
-            2026
-          </div>
-        </div>
-        {/* <p className="text-gray-600 text-sm">Monitoring konsumsi air bulanan</p> */}
-      </div>
+    <>
+      <PageHeader
+        title="Dashboard"
+        description={`Ringkasan pencatatan dan pemakaian air — ${formatPeriod(period)}`}
+        actions={<PeriodPicker value={period} onChange={setPeriod} years={index.years} className="w-full sm:w-auto" />}
+      />
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div className="bg-white rounded-xl shadow-md p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-xs uppercase tracking-wide">Total Tahun Ini</p>
-              <p className="text-2xl font-bold text-blue-600 mt-1">
-                {usagePerMonth.reduce((a,b) => a + b.usage, 0)}
-              </p>
-              <p className="text-gray-500 text-xs">m³</p>
-            </div>
-            <div className="bg-blue-100 p-3 rounded-full">
-              <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-              </svg>
-            </div>
-          </div>
+      {isError && !readings && (
+        <div role="alert" className="mb-4 rounded-card border border-danger/20 bg-danger-soft p-4 text-sm text-danger-text">
+          Data meteran tidak dapat dimuat. Periksa koneksi lalu muat ulang halaman.
         </div>
+      )}
 
-        <div className="bg-white rounded-xl shadow-md p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-xs uppercase tracking-wide">Rata-rata Bulanan</p>
-              <p className="text-2xl font-bold text-green-600 mt-1">
-                {Math.round(usagePerMonth.reduce((a,b) => a + b.usage, 0) / usagePerMonth.filter(m => m.usage > 0).length || 0)}
-              </p>
-              <p className="text-gray-500 text-xs">m³/bulan</p>
-            </div>
-            <div className="bg-green-100 p-3 rounded-full">
-              <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-              </svg>
-            </div>
-          </div>
-        </div>
+      <InstallCard />
 
-        <div className="bg-white rounded-xl shadow-md p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-gray-500 text-xs uppercase tracking-wide">Bulan Aktif</p>
-              <p className="text-2xl font-bold text-purple-600 mt-1">
-                {usagePerMonth.filter(m => m.usage > 0).length}
-              </p>
-              <p className="text-gray-500 text-xs">bulan</p>
-            </div>
-            <div className="bg-purple-100 p-3 rounded-full">
-              <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-            </div>
+      {/* Overview */}
+      <section aria-label="Ringkasan" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard
+          label="Rumah tercatat"
+          icon={<CalendarCheck size={16} />}
+          value={
+            <>
+              {stats.recorded}
+              <span className="text-base font-medium text-muted">/{stats.total}</span>
+            </>
+          }
+          loading={loading}
+          to={catatLink}
+          tone="success"
+        >
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Progres pencatatan">
+            <div className="h-full rounded-full bg-success transition-all" style={{ width: `${progress}%` }} />
           </div>
-        </div>
-      </div>
+        </StatCard>
+        <StatCard
+          label="Belum dicatat"
+          icon={<ClipboardList size={16} />}
+          value={stats.pending}
+          unit="rumah"
+          tone={stats.pending ? 'warning' : 'neutral'}
+          loading={loading}
+          to={`${catatLink}&filter=belum`}
+          hint={stats.pending ? 'Ketuk untuk mulai mencatat' : 'Semua rumah sudah tercatat'}
+        />
+        <StatCard
+          label={`Pemakaian ${formatPeriod(period, true)}`}
+          icon={<Droplets size={16} />}
+          value={fmtNum(stats.now.total)}
+          unit="m³"
+          loading={loading}
+          change={stats.before.count && stats.now.count >= stats.before.count ? pctChange(stats.now.total, stats.before.total) : null}
+          hint={
+            stats.before.count && stats.now.count >= stats.before.count
+              ? `vs ${fmtM3(stats.before.total)} bulan lalu`
+              : `dari ${stats.now.count} rumah — belum lengkap`
+          }
+        />
+        <StatCard
+          label={`Total ${period.tahun} s.d. ${MONTHS_SHORT[period.bulan - 1]}`}
+          icon={<Gauge size={16} />}
+          value={fmtNum(stats.ytd)}
+          unit="m³"
+          tone="neutral"
+          loading={loading}
+          hint={`${stats.total} rumah terdaftar`}
+        />
+      </section>
 
-      {/* Chart Section */}
-      <div className="bg-white rounded-2xl shadow-lg p-6">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-semibold text-gray-800">Grafik Pemakaian Bulanan</h2>
-          <div className="flex items-center text-sm text-gray-500">
-            <div className="w-3 h-3 bg-blue-500 rounded-full mr-2"></div>
-            <span>m³</span>
-          </div>
-        </div>
-        
-        <div className="h-64 md:h-80">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={usagePerMonth} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-              <XAxis 
-                dataKey="month" 
-                tick={{ fill: '#6B7280', fontSize: 12 }}
-                axisLine={{ stroke: '#E5E7EB' }}
+      <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 xl:grid-cols-3">
+        {/* Chart */}
+        <Card className="xl:col-span-2">
+          <CardHeader title="Pemakaian bulanan" description={`Total m³ seluruh rumah, ${period.tahun}`} />
+          <div className="px-2 pb-4 pt-2 sm:px-4">
+            {loading ? (
+              <Skeleton className="mx-2 h-[280px]" />
+            ) : hasAnyReading ? (
+              <ConsumptionChart
+                data={stats.chart}
+                currentLabel={String(period.tahun)}
+                previousLabel={String(period.tahun - 1)}
+                highlight={period.bulan - 1}
               />
-              <YAxis 
-                tick={{ fill: '#6B7280', fontSize: 12 }}
-                axisLine={{ stroke: '#E5E7EB' }}
+            ) : (
+              <EmptyState
+                icon={<Droplets size={22} />}
+                title="Belum ada data meteran"
+                description="Grafik muncul setelah meteran dicatat minimal dua bulan berturut-turut."
+                action={
+                  <Link to={catatLink} className={buttonClass('primary')}>
+                    Catat meter sekarang
+                  </Link>
+                }
               />
-              <Tooltip 
-                contentStyle={{ 
-                  backgroundColor: 'white', 
-                  border: '1px solid #E5E7EB',
-                  borderRadius: '8px',
-                  boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
-                }}
-                labelStyle={{ color: '#111827', fontWeight: 'bold' }}
-              />
-              <Bar 
-                dataKey="usage" 
-                fill="#3B82F6" 
-                name="Total Pemakaian (m³)"
-                radius={[8, 8, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+            )}
+          </div>
+        </Card>
 
-      {/* Footer Info */}
-      <div className="mt-6 text-center">
-        <p className="text-gray-500 text-xs">
-          💧 Data pemakaian air diperbarui secara real-time
-        </p>
+        {/* Quick actions */}
+        <Card>
+          <CardHeader title="Aksi cepat" />
+          <div className="grid grid-cols-2 gap-2 p-4 sm:p-5">
+            {[
+              { to: catatLink, icon: Gauge, label: 'Catat meter', primary: true },
+              { to: '/warga?tambah=1', icon: UserPlus, label: 'Tambah warga' },
+              { to: '/warga', icon: Users, label: 'Daftar warga' },
+              { to: '/laporan', icon: FileText, label: 'Buat laporan' },
+            ].map(({ to, icon: Icon, label, primary }) => (
+              <Link
+                key={label}
+                to={to}
+                className={
+                  primary
+                    ? 'flex min-h-[84px] flex-col justify-between rounded-xl bg-primary p-3 text-sm font-medium text-white transition-colors hover:bg-primary-hover'
+                    : 'flex min-h-[84px] flex-col justify-between rounded-xl border border-line p-3 text-sm font-medium text-ink transition-colors hover:border-slate-300 hover:bg-slate-50'
+                }
+              >
+                <Icon size={20} aria-hidden className={primary ? '' : 'text-primary'} />
+                {label}
+              </Link>
+            ))}
+          </div>
+        </Card>
+
+        {/* Needs attention */}
+        <Card>
+          <CardHeader
+            title="Perlu dicek"
+            description="Meteran turun atau pemakaian melonjak"
+            action={stats.issues.length > 0 && <TriangleAlert size={18} className="text-warning" aria-hidden />}
+          />
+          <div className="p-2 sm:p-3">
+            {loading ? (
+              <Skeleton className="m-2 h-24" />
+            ) : stats.issues.length === 0 ? (
+              <p className="px-2 py-6 text-center text-sm text-muted">Tidak ada data yang janggal di {formatPeriod(period)}.</p>
+            ) : (
+              <ul>
+                {stats.issues.map(({ warga, issue, usage }) => (
+                  <li key={warga.id}>
+                    <Link
+                      to={`/catat/${warga.id}${periodSearch(period)}`}
+                      className="flex items-center gap-3 rounded-lg p-2 hover:bg-slate-50"
+                    >
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-semibold text-ink">
+                        {initials(warga.blok)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-ink">{warga.nama}</span>
+                        <span className="block text-xs text-muted tabular">{fmtM3(usage)}</span>
+                      </span>
+                      <StatusBadge status={issue!} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Card>
+
+        {/* Top consumers */}
+        <Card>
+          <CardHeader title="Pemakaian tertinggi" description={formatPeriod(period)} />
+          <div className="p-4 sm:p-5">
+            {loading ? (
+              <Skeleton className="h-28" />
+            ) : stats.top.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted">Belum ada pemakaian yang bisa dihitung untuk periode ini.</p>
+            ) : (
+              <ol className="space-y-3">
+                {stats.top.map(({ warga, usage }) => (
+                  <li key={warga.id}>
+                    <Link to={`/warga/${warga.id}`} className="group block">
+                      <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
+                        <span className="truncate text-ink group-hover:text-primary">
+                          <span className="font-medium">{warga.blok}</span> · {warga.nama}
+                        </span>
+                        <span className="shrink-0 font-medium text-ink tabular">{fmtM3(usage)}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: `${Math.max(4, (usage / (stats.top[0].usage || 1)) * 100)}%` }}
+                        />
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </Card>
+
+        {/* Recent activity */}
+        <Card>
+          <CardHeader
+            title="Pencatatan terbaru"
+            action={
+              <Link to="/riwayat" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                Riwayat <ArrowRight size={14} aria-hidden />
+              </Link>
+            }
+          />
+          <div className="p-2 sm:p-3">
+            {loading ? (
+              <Skeleton className="m-2 h-28" />
+            ) : recent.length === 0 ? (
+              <EmptyState icon={<History size={20} />} title="Belum ada aktivitas" className="py-6" />
+            ) : (
+              <ul>
+                {recent.map((r) => (
+                  <li key={r.id} className="flex items-center gap-3 rounded-lg p-2">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-soft text-xs font-semibold text-primary">
+                      {r.warga ? initials(r.warga.blok) : '—'}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-ink">{r.warga?.nama ?? 'Warga dihapus'}</span>
+                      <span className="block text-xs text-muted">
+                        {formatPeriod(r, true)} · {timeAgo(r.created_at)}
+                      </span>
+                    </span>
+                    <span className="text-sm font-medium text-ink tabular">{fmtNum(r.meteran)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Card>
       </div>
-    </div>
+    </>
   )
 }

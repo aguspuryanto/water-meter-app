@@ -1,13 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>WaterMeter — Pencatat Meteran Air</title>
+    <meta name="description" content="Catat meteran air warga, pantau pemakaian, dan kirim laporan." />
+    <meta name="theme-color" content="#2563EB" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>water-meter-app</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="WaterMeter" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <style>
+      /* Inline splash so something appears before the JS bundle loads. */
+      #boot { min-height: 100vh; display: grid; place-items: center; background: #f8fafc; }
+      #boot svg { width: 48px; height: 48px; animation: boot 1.2s ease-in-out infinite; }
+      @keyframes boot { 50% { opacity: .5 } }
+      @media (prefers-reduced-motion: reduce) { #boot svg { animation: none } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" role="status" aria-label="Memuat aplikasi">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2563EB"/><path d="M16 6.5c-3.6 4.6-7 8.6-7 12.6a7 7 0 0 0 14 0c0-4-3.4-8-7-12.6Z" fill="#fff"/></svg>
+      </div>
+    </div>
+    <noscript>WaterMeter memerlukan JavaScript.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
