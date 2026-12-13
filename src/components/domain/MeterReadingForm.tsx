@@ -6,30 +6,33 @@ import { parseMeterInput, validateReading, type ReadingContext } from '../../lib
 import { cn } from '../../lib/cn'
 import type { QueuedReading } from '../../lib/offlineQueue'
 import { Button } from '../ui/Button'
+import { PhotoPicker } from './MeterPhoto'
 
 interface MeterReadingFormProps {
   period: Period
   ctx: ReadingContext
   queued?: QueuedReading
   saving: boolean
-  onSubmit: (value: number) => void
+  photoTitle: string
+  onSubmit: (value: number, photo: Blob | null) => void
 }
 
 /**
  * Field-operator form: previous reading → one large numeric input → live
  * consumption → save. Invalid readings (lower than the previous one) cannot be saved.
  */
-export function MeterReadingForm({ period, ctx, queued, saving, onSubmit }: MeterReadingFormProps) {
+export function MeterReadingForm({ period, ctx, queued, saving, photoTitle, onSubmit }: MeterReadingFormProps) {
   const initial = queued?.meteran ?? ctx.existing?.meteran
   const [raw, setRaw] = useState(initial !== undefined ? String(initial) : '')
   const [touched, setTouched] = useState(false)
+  const [photo, setPhoto] = useState<Blob | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const inputId = useId()
   const msgId = useId()
 
   const value = parseMeterInput(raw)
   const v = validateReading(value, ctx)
-  const unchanged = value !== null && value === ctx.existing?.meteran && !queued
+  const unchanged = value !== null && value === ctx.existing?.meteran && !queued && !photo
   const showError = !!v.error && (touched || raw.length >= String(ctx.previous?.meteran ?? '').length)
 
   const submit = (e: React.FormEvent) => {
@@ -39,7 +42,7 @@ export function MeterReadingForm({ period, ctx, queued, saving, onSubmit }: Mete
       inputRef.current?.focus()
       return
     }
-    onSubmit(value)
+    onSubmit(value, photo)
   }
 
   return (
@@ -134,6 +137,15 @@ export function MeterReadingForm({ period, ctx, queued, saving, onSubmit }: Mete
           <span className="ml-1 text-base font-medium text-muted">m³</span>
         </span>
       </div>
+
+      <PhotoPicker
+        value={photo}
+        onChange={setPhoto}
+        existingPath={ctx.existing?.foto_path}
+        queuedKey={queued?.hasPhoto ? queued.key : undefined}
+        title={photoTitle}
+        suggest={!!v.warning}
+      />
 
       <div className="px-4 pb-4 sm:px-6 sm:pb-6">
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={saving} disabled={value === null || unchanged}>

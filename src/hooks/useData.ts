@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { readingApi, wargaApi } from '../services/api'
+import { sendReading } from '../lib/saveReading'
+import { pendingPhotos } from '../lib/photo'
 import { ReadingIndex, sortByBlok } from '../lib/usage'
 import { isNetworkError } from '../lib/errors'
 import { queueKey, readingQueue, type QueueInput } from '../lib/offlineQueue'
@@ -22,33 +24,41 @@ export const useWargaMap = (wargas: Warga[] | undefined) =>
 
 export type SaveOutcome = 'server' | 'queued'
 
+export interface SaveInput extends Omit<QueueInput, 'hasPhoto'> {
+  /** New photo (already compressed); optional. */
+  photo?: Blob
+  /** Photo currently on the server for this reading, replaced when a new photo is sent. */
+  oldPhotoPath?: string | null
+}
+
 /**
- * Save one reading. Online: written to Supabase and confirmed. Offline or on a
- * network failure: stored in the device queue and reported as *queued*, not saved.
+ * Save one reading (with optional photo). Online: written to Supabase and confirmed.
+ * Offline or on a network failure: stored on the device and reported as *queued*, not saved.
  */
 export function useSaveReading() {
   const qc = useQueryClient()
   return useMutation({
     networkMode: 'always',
-    mutationFn: async (input: QueueInput): Promise<{ outcome: SaveOutcome; row?: MeterReading }> => {
-      if (!navigator.onLine) {
-        readingQueue.enqueue(input)
-        return { outcome: 'queued' }
+    mutationFn: async ({ photo: newPhoto, oldPhotoPath, ...input }: SaveInput): Promise<{ outcome: SaveOutcome; row?: MeterReading }> => {
+      const key = queueKey(input)
+      const earlier = readingQueue.getSnapshot().find((q) => q.key === key)
+      // Keep a photo that was queued earlier for this reading if no new one is attached.
+      const photo = newPhoto ?? (earlier?.hasPhoto ? await pendingPhotos.get(key).catch(() => undefined) : undefined)
+
+      const queue = async () => {
+        if (newPhoto) await pendingPhotos.put(key, newPhoto) // throws if the device refuses: never report success then
+        readingQueue.enqueue({ ...input, hasPhoto: !!newPhoto })
+        return { outcome: 'queued' as const }
       }
+
+      if (!navigator.onLine) return queue()
       try {
-        const row = await readingApi.upsert({
-          warga_id: input.warga_id,
-          bulan: input.bulan,
-          tahun: input.tahun,
-          meteran: input.meteran,
-        })
-        readingQueue.remove(queueKey(input)) // a newer server value supersedes any older queued one
+        const row = await sendReading(input, photo, oldPhotoPath)
+        readingQueue.remove(key) // a newer server value supersedes any older queued one
+        if (earlier?.hasPhoto) pendingPhotos.remove(key).catch(() => {})
         return { outcome: 'server', row }
       } catch (e) {
-        if (isNetworkError(e)) {
-          readingQueue.enqueue(input)
-          return { outcome: 'queued' }
-        }
+        if (isNetworkError(e)) return queue()
         throw e
       }
     },

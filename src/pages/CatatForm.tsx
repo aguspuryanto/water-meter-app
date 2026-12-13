@@ -21,6 +21,7 @@ interface Saved {
   outcome: SaveOutcome
   value: number
   usage: number | null
+  withPhoto: boolean
 }
 
 export default function CatatForm() {
@@ -76,12 +77,20 @@ export default function CatatForm() {
     )
   }
 
-  const onSubmit = (value: number) => {
+  const onSubmit = (value: number, photo: Blob | null) => {
     save.mutate(
-      { warga_id: warga.id, bulan: period.bulan, tahun: period.tahun, meteran: value, base: ctx.existing?.meteran ?? null },
+      {
+        warga_id: warga.id,
+        bulan: period.bulan,
+        tahun: period.tahun,
+        meteran: value,
+        base: ctx.existing?.meteran ?? null,
+        photo: photo ?? undefined,
+        oldPhotoPath: ctx.existing?.foto_path,
+      },
       {
         onSuccess: ({ outcome }) => {
-          setSaved({ key, result: { outcome, value, usage: ctx.previous ? value - ctx.previous.meteran : null } })
+          setSaved({ key, result: { outcome, value, usage: ctx.previous ? value - ctx.previous.meteran : null, withPhoto: !!photo } })
           window.scrollTo({ top: 0 })
         },
         onError: (e) => toast({ tone: 'error', title: 'Meteran gagal disimpan', description: `${errorMessage(e)} Angka yang Anda isi masih ada di form.` }),
@@ -139,6 +148,7 @@ export default function CatatForm() {
             ctx={ctx}
             queued={queued}
             saving={save.isPending}
+            photoTitle={`${warga.blok} · ${warga.nama} — ${formatPeriod(period)}`}
             onSubmit={onSubmit}
           />
         )}
@@ -182,7 +192,7 @@ function SavedPanel({
         <h2 className="mt-3 text-lg font-semibold text-ink">{onServer ? 'Meteran tersimpan' : 'Disimpan di perangkat'}</h2>
         <p className="mt-1 max-w-sm text-sm text-muted">
           {onServer
-            ? `Data ${periodLabel} sudah tersimpan di server.`
+            ? `Data ${periodLabel}${result.withPhoto ? ' beserta foto' : ''} sudah tersimpan di server.`
             : 'Belum terkirim ke server. Data akan dikirim otomatis saat koneksi kembali — jangan hapus data browser.'}
         </p>
         <dl className="mt-5 grid w-full grid-cols-2 gap-3">

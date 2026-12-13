@@ -25,6 +25,12 @@ npm run lint
 - Meteran baru tidak boleh lebih kecil dari meteran sebelumnya (atau lebih besar dari bulan sesudahnya saat mengoreksi bulan lama).
 - Laporan WA: blok 16, 21, 24 selalu `1`; pemakaian 0 ditulis `1`; data kosong `xx`.
 
+## Foto bukti meter
+- Jalankan sekali [docs/migrations/001_meter_photos.sql](docs/migrations/001_meter_photos.sql) di Supabase → SQL Editor (kolom `meter_readings.foto_path` + bucket privat `meter-photos`).
+- Foto opsional. Foto dikecilkan di HP (maks. 1280 px, JPEG) sebelum di-upload, dan tampil lewat signed URL (berlaku 1 jam).
+- Saat offline, foto disimpan di IndexedDB dan di-upload bersama angkanya saat sinkronisasi.
+- Bila pemakaian melonjak (≥ 2× rata-rata 6 bulan rumah itu dan ≥ 10 m³ di atasnya), form menyarankan petugas mengambil foto.
+
 ## PWA & offline
 - `public/manifest.webmanifest`, ikon di `public/` (buat ulang dengan `node scripts/generate-icons.mjs`).
 - `public/sw.js` menyimpan app shell; daftar file diisi otomatis saat build (`vite.config.ts`). Service worker hanya aktif di build produksi.

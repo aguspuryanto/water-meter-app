@@ -14,11 +14,13 @@ export interface QueuedReading {
   base: number | null
   queuedAt: string
   status: 'pending' | 'conflict'
+  /** A photo for this reading waits in IndexedDB under the same key. */
+  hasPhoto?: boolean
   serverValue?: number | null
   lastError?: string
 }
 
-export type QueueInput = Pick<QueuedReading, 'warga_id' | 'bulan' | 'tahun' | 'meteran' | 'base'>
+export type QueueInput = Pick<QueuedReading, 'warga_id' | 'bulan' | 'tahun' | 'meteran' | 'base' | 'hasPhoto'>
 
 const STORAGE_KEY = 'wm.readingQueue.v1'
 const EMPTY: QueuedReading[] = []
@@ -72,6 +74,8 @@ export const readingQueue = {
       key,
       // Keep the original base: the conflict check is against what the server had before any local edit.
       base: existing ? existing.base : input.base,
+      // A photo queued earlier stays attached when only the number is re-entered.
+      hasPhoto: !!input.hasPhoto || !!existing?.hasPhoto,
       queuedAt: new Date().toISOString(),
       status: 'pending',
     }

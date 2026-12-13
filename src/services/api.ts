@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import type { Warga, MeterReading, MeterReadingWithWarga } from '../types'
+import { PHOTO_BUCKET } from '../lib/photo'
 
 /** Supabase returns at most 1000 rows per request; page through larger tables. */
 const PAGE_SIZE = 1000
@@ -70,6 +71,7 @@ export const readingApi = {
     if (error) throw error
     return data as MeterReading | null
   },
+  /** `foto_path` is only sent when a new photo was attached, so an existing photo is kept otherwise. */
   upsert: async (reading: Omit<MeterReading, 'id'>) => {
     const { data, error } = await supabase
       .from('meter_readings')
@@ -78,5 +80,22 @@ export const readingApi = {
       .single()
     if (error) throw error
     return data as MeterReading
+  },
+}
+
+export const photoApi = {
+  upload: async (path: string, blob: Blob) => {
+    const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: true })
+    if (error) throw error
+    return path
+  },
+  signedUrl: async (path: string) => {
+    const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(path, 60 * 60)
+    if (error) throw error
+    return data.signedUrl
+  },
+  remove: async (path: string) => {
+    const { error } = await supabase.storage.from(PHOTO_BUCKET).remove([path])
+    if (error) throw error
   },
 }

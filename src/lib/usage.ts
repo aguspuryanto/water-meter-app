@@ -8,6 +8,7 @@ export interface ReadingRow {
   tahun: number
   meteran: number
   created_at?: string
+  foto_path?: string | null
 }
 
 export const getBlokNumber = (blok: string) => {

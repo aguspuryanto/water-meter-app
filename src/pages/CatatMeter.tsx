@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ChevronRight, ListChecks, Rows3, SearchX, Users } from 'lucide-react'
+import { ArrowRight, Camera, ChevronRight, ListChecks, Rows3, SearchX, Users } from 'lucide-react'
 import { useReadingIndex, useReadings, useSaveReading, useWargaList } from '../hooks/useData'
 import { usePeriodParam } from '../hooks/usePeriodParam'
 import { useReadingQueue } from '../hooks/useStores'
@@ -178,6 +178,9 @@ export default function CatatMeter() {
                     <span className="block text-[13px] text-muted tabular">
                       Lalu {r.ctx.previous ? fmtNum(r.ctx.previous.meteran) : '—'}
                       {r.value !== undefined && <> → {fmtNum(r.value)}</>}
+                      {(r.ctx.existing?.foto_path || r.queued?.hasPhoto) && (
+                        <Camera size={13} className="ml-1.5 inline -translate-y-px text-subtle" aria-label="ada foto" />
+                      )}
                     </span>
                   </span>
                   <span className="flex flex-col items-end gap-1">

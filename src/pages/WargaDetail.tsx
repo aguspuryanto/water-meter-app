@@ -13,6 +13,7 @@ import { Badge, StatusBadge } from '../components/ui/StatusBadge'
 import { ConsumptionChart } from '../components/domain/ConsumptionChart'
 import { WargaForm } from '../components/domain/WargaForm'
 import { DeleteWargaDialog } from '../components/domain/DeleteWargaDialog'
+import { PhotoThumb } from '../components/domain/MeterPhoto'
 import { fmtM3, fmtNum } from '../lib/format'
 import { MONTHS_SHORT, currentPeriod, formatPeriod, periodIndex, periodSearch, shiftPeriod, type Period } from '../lib/period'
 import type { ReadingRow, UsageIssue } from '../lib/usage'
@@ -95,6 +96,16 @@ export default function WargaDetail() {
       cell: (r) => <span className={r.usage !== null && r.usage < 0 ? 'font-medium text-danger-text tabular' : 'tabular'}>{fmtM3(r.usage)}</span>,
     },
     { key: 'status', header: 'Catatan', cell: (r) => (r.issue ? <StatusBadge status={r.issue} /> : <span className="text-subtle">—</span>) },
+    {
+      key: 'foto',
+      header: 'Foto',
+      cell: (r) =>
+        r.reading.foto_path ? (
+          <PhotoThumb path={r.reading.foto_path} title={`${warga.blok} · ${formatPeriod(r.reading)}`} />
+        ) : (
+          <span className="text-subtle">—</span>
+        ),
+    },
     {
       key: 'edit',
       header: <span className="sr-only">Aksi</span>,
@@ -199,6 +210,7 @@ export default function WargaDetail() {
                 pageSize={12}
                 mobileCard={(r) => (
                   <Link to={`/catat/${warga.id}${periodSearch(r.reading)}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+                    {r.reading.foto_path && <PhotoThumb path={r.reading.foto_path} title={`${warga.blok} · ${formatPeriod(r.reading)}`} />}
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium text-ink">{formatPeriod(r.reading)}</span>
                       <span className="block text-[13px] text-muted tabular">Meteran {fmtNum(r.reading.meteran)}</span>

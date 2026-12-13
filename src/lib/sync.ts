@@ -1,6 +1,8 @@
 import { readingApi } from '../services/api'
 import { errorMessage, isNetworkError } from './errors'
 import { readingQueue, type QueuedReading } from './offlineQueue'
+import { pendingPhotos } from './photo'
+import { sendReading } from './saveReading'
 
 export interface SyncResult {
   synced: number
@@ -12,6 +14,13 @@ export interface SyncResult {
 let running: Promise<SyncResult> | null = null
 
 const toRow = (i: QueuedReading) => ({ warga_id: i.warga_id, bulan: i.bulan, tahun: i.tahun, meteran: i.meteran })
+
+const queuedPhoto = async (i: QueuedReading) => (i.hasPhoto ? await pendingPhotos.get(i.key).catch(() => undefined) : undefined)
+
+function done(item: QueuedReading) {
+  readingQueue.remove(item.key)
+  if (item.hasPhoto) pendingPhotos.remove(item.key).catch(() => {})
+}
 
 async function run(): Promise<SyncResult> {
   let synced = 0
@@ -26,8 +35,9 @@ async function run(): Promise<SyncResult> {
         conflicts++
         continue
       }
-      if (serverValue !== item.meteran) await readingApi.upsert(toRow(item))
-      readingQueue.remove(item.key)
+      const photo = await queuedPhoto(item)
+      if (serverValue !== item.meteran || photo) await sendReading(toRow(item), photo, server?.foto_path)
+      done(item)
       synced++
     } catch (e) {
       if (isNetworkError(e)) break
@@ -38,7 +48,7 @@ async function run(): Promise<SyncResult> {
   return { synced, conflicts, remaining }
 }
 
-/** Sends queued readings to the server. Concurrent calls share one run. */
+/** Sends queued readings (and their photos) to the server. Concurrent calls share one run. */
 export function syncReadingQueue(): Promise<SyncResult> {
   if (!running) running = run().finally(() => (running = null))
   return running
@@ -46,6 +56,9 @@ export function syncReadingQueue(): Promise<SyncResult> {
 
 /** Resolve a conflict by keeping the local value (overwrite server) or the server value (discard local). */
 export async function resolveConflict(item: QueuedReading, keep: 'local' | 'server') {
-  if (keep === 'local') await readingApi.upsert(toRow(item))
-  readingQueue.remove(item.key)
+  if (keep === 'local') {
+    const server = await readingApi.getOne(item.warga_id, item.bulan, item.tahun)
+    await sendReading(toRow(item), await queuedPhoto(item), server?.foto_path)
+  }
+  done(item)
 }
