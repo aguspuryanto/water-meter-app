@@ -31,6 +31,12 @@ npm run lint
 - Saat offline, foto disimpan di IndexedDB dan di-upload bersama angkanya saat sinkronisasi.
 - Bila pemakaian melonjak (≥ 2× rata-rata 6 bulan rumah itu dan ≥ 10 m³ di atasnya), form menyarankan petugas mengambil foto.
 
+## Pemakaian tidak wajar
+- Jalankan sekali [docs/migrations/002_cek_lonjakan.sql](docs/migrations/002_cek_lonjakan.sql) (kolom `dicek_at`, `dicek_oleh`, `catatan_cek` + tabel `app_settings`).
+- **Lonjakan**: pemakaian ≥ *kelipatan* × rata-rata 6 bulan rumah itu **dan** ≥ *selisih minimum* m³ di atas rata-ratanya. Default 2× dan 10 m³; diatur di Akun → Deteksi pemakaian tidak wajar (berlaku untuk semua petugas). Tanpa tabel `app_settings`, aplikasi memakai default.
+- **Meteran turun**: pemakaian negatif (sudah ditolak saat input baru).
+- Di Dashboard → Perlu dicek, petugas bisa **Tandai sudah dicek** dengan catatan. Tanda dicek otomatis hilang bila angka meterannya diubah.
+
 ## PWA & offline
 - `public/manifest.webmanifest`, ikon di `public/` (buat ulang dengan `node scripts/generate-icons.mjs`).
 - `public/sw.js` menyimpan app shell; daftar file diisi otomatis saat build (`vite.config.ts`). Service worker hanya aktif di build produksi.

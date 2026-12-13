@@ -36,7 +36,7 @@ async function run(): Promise<SyncResult> {
         continue
       }
       const photo = await queuedPhoto(item)
-      if (serverValue !== item.meteran || photo) await sendReading(toRow(item), photo, server?.foto_path)
+      if (serverValue !== item.meteran || photo) await sendReading(toRow(item), photo, server)
       done(item)
       synced++
     } catch (e) {
@@ -58,7 +58,7 @@ export function syncReadingQueue(): Promise<SyncResult> {
 export async function resolveConflict(item: QueuedReading, keep: 'local' | 'server') {
   if (keep === 'local') {
     const server = await readingApi.getOne(item.warga_id, item.bulan, item.tahun)
-    await sendReading(toRow(item), await queuedPhoto(item), server?.foto_path)
+    await sendReading(toRow(item), await queuedPhoto(item), server)
   }
   done(item)
 }

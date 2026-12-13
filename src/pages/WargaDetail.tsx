@@ -14,6 +14,7 @@ import { ConsumptionChart } from '../components/domain/ConsumptionChart'
 import { WargaForm } from '../components/domain/WargaForm'
 import { DeleteWargaDialog } from '../components/domain/DeleteWargaDialog'
 import { PhotoThumb } from '../components/domain/MeterPhoto'
+import { CheckIssueDialog, type IssueTarget } from '../components/domain/CheckIssueDialog'
 import { fmtM3, fmtNum } from '../lib/format'
 import { MONTHS_SHORT, currentPeriod, formatPeriod, periodIndex, periodSearch, shiftPeriod, type Period } from '../lib/period'
 import type { ReadingRow, UsageIssue } from '../lib/usage'
@@ -34,6 +35,7 @@ export default function WargaDetail() {
   const queue = useReadingQueue()
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [reviewing, setReviewing] = useState<IssueTarget | null>(null)
 
   const warga = wargas?.find((w) => w.id === id)
   const queued = queue.filter((q) => q.warga_id === id)
@@ -86,6 +88,22 @@ export default function WargaDetail() {
     )
   }
 
+  // Tapping the badge opens the review dialog (mark as checked / correct the number).
+  const IssueButton = ({ row }: { row: HistoryRow }) => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setReviewing({ warga, reading: row.reading, issue: row.issue!, usage: row.usage, average: index.averageUsage(warga.id, row.reading) })
+      }}
+      className="rounded-full focus-visible:outline-offset-1"
+      title={row.reading.catatan_cek ?? undefined}
+    >
+      <StatusBadge status={row.reading.dicek_at ? 'checked' : row.issue!} />
+    </button>
+  )
+
   const columns: Column<HistoryRow>[] = [
     { key: 'periode', header: 'Periode', cell: (r) => <span className="font-medium text-ink">{formatPeriod(r.reading)}</span> },
     { key: 'meteran', header: 'Angka meteran', align: 'right', cell: (r) => <span className="tabular">{fmtNum(r.reading.meteran)}</span> },
@@ -95,7 +113,11 @@ export default function WargaDetail() {
       align: 'right',
       cell: (r) => <span className={r.usage !== null && r.usage < 0 ? 'font-medium text-danger-text tabular' : 'tabular'}>{fmtM3(r.usage)}</span>,
     },
-    { key: 'status', header: 'Catatan', cell: (r) => (r.issue ? <StatusBadge status={r.issue} /> : <span className="text-subtle">—</span>) },
+    {
+      key: 'status',
+      header: 'Catatan',
+      cell: (r) => (r.issue ? <IssueButton row={r} /> : <span className="text-subtle">—</span>),
+    },
     {
       key: 'foto',
       header: 'Foto',
@@ -209,17 +231,17 @@ export default function WargaDetail() {
                 rowKey={(r) => `${r.reading.tahun}-${r.reading.bulan}`}
                 pageSize={12}
                 mobileCard={(r) => (
-                  <Link to={`/catat/${warga.id}${periodSearch(r.reading)}`} className="flex items-center gap-3 px-4 py-3 active:bg-slate-50">
+                  <div className="flex items-center gap-3 px-4 py-3">
                     {r.reading.foto_path && <PhotoThumb path={r.reading.foto_path} title={`${warga.blok} · ${formatPeriod(r.reading)}`} />}
-                    <span className="min-w-0 flex-1">
+                    <Link to={`/catat/${warga.id}${periodSearch(r.reading)}`} className="min-w-0 flex-1 rounded-md">
                       <span className="block font-medium text-ink">{formatPeriod(r.reading)}</span>
                       <span className="block text-[13px] text-muted tabular">Meteran {fmtNum(r.reading.meteran)}</span>
-                    </span>
-                    {r.issue && <StatusBadge status={r.issue} />}
+                    </Link>
+                    {r.issue && <IssueButton row={r} />}
                     <span className={r.usage !== null && r.usage < 0 ? 'font-semibold text-danger-text tabular' : 'font-semibold text-ink tabular'}>
                       {fmtM3(r.usage)}
                     </span>
-                  </Link>
+                  </div>
                 )}
               />
             </div>
@@ -227,6 +249,7 @@ export default function WargaDetail() {
         </Card>
       </div>
 
+      <CheckIssueDialog target={reviewing} onClose={() => setReviewing(null)} />
       <WargaForm open={editOpen} onClose={() => setEditOpen(false)} warga={warga} existing={wargas ?? []} />
       <DeleteWargaDialog
         warga={deleteOpen ? warga : null}

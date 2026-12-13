@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -22,6 +22,7 @@ import { Skeleton } from '../components/ui/Skeleton'
 import { StatusBadge } from '../components/ui/StatusBadge'
 import { ConsumptionChart } from '../components/domain/ConsumptionChart'
 import { InstallCard } from '../components/domain/InstallCard'
+import { CheckIssueDialog, type IssueTarget } from '../components/domain/CheckIssueDialog'
 import { fmtM3, fmtNum, initials, pctChange, timeAgo } from '../lib/format'
 import { MONTHS_SHORT, formatPeriod, periodSearch, prevPeriod } from '../lib/period'
 import { buttonClass } from '../lib/cn'
@@ -32,6 +33,8 @@ export default function Dashboard() {
   const { data: readings, isLoading: loadingReadings, isError } = useReadings()
   const index = useReadingIndex()
   const loading = loadingWarga || loadingReadings
+  const [reviewing, setReviewing] = useState<IssueTarget | null>(null)
+  const [showChecked, setShowChecked] = useState(false)
 
   const stats = useMemo(() => {
     const list = wargas ?? []
@@ -43,9 +46,13 @@ export default function Dashboard() {
     let ytd = 0
     for (let m = 1; m <= period.bulan; m++) ytd += index.total(ids, { tahun: period.tahun, bulan: m }).total
 
-    const issues = list
-      .map((w) => ({ warga: w, issue: index.issue(w.id, period), usage: index.usage(w.id, period) }))
-      .filter((x) => x.issue)
+    const issues: IssueTarget[] = list.flatMap((w) => {
+      const issue = index.issue(w.id, period)
+      const reading = index.get(w.id, period)
+      return issue && reading
+        ? [{ warga: w, reading, issue, usage: index.usage(w.id, period), average: index.averageUsage(w.id, period) }]
+        : []
+    })
     const top = list
       .map((w) => ({ warga: w, usage: index.usage(w.id, period) }))
       .filter((x): x is { warga: typeof x.warga; usage: number } => x.usage !== null && x.usage >= 0)
@@ -70,6 +77,8 @@ export default function Dashboard() {
     [readings],
   )
 
+  const openIssues = stats.issues.filter((t) => !t.reading.dicek_at)
+  const checkedCount = stats.issues.length - openIssues.length
   const progress = stats.total ? Math.round((stats.recorded / stats.total) * 100) : 0
   const catatLink = `/catat${periodSearch(period)}`
   const hasAnyReading = (readings?.length ?? 0) > 0
@@ -202,8 +211,8 @@ export default function Dashboard() {
         <Card>
           <CardHeader
             title="Perlu dicek"
-            description="Meteran turun atau pemakaian melonjak"
-            action={stats.issues.length > 0 && <TriangleAlert size={18} className="text-warning" aria-hidden />}
+            description={`Meteran turun atau pemakaian melonjak — ${formatPeriod(period, true)}`}
+            action={openIssues.length > 0 && <TriangleAlert size={18} className="text-warning" aria-hidden />}
           />
           <div className="p-2 sm:p-3">
             {loading ? (
@@ -211,25 +220,43 @@ export default function Dashboard() {
             ) : stats.issues.length === 0 ? (
               <p className="px-2 py-6 text-center text-sm text-muted">Tidak ada data yang janggal di {formatPeriod(period)}.</p>
             ) : (
-              <ul>
-                {stats.issues.map(({ warga, issue, usage }) => (
-                  <li key={warga.id}>
-                    <Link
-                      to={`/catat/${warga.id}${periodSearch(period)}`}
-                      className="flex items-center gap-3 rounded-lg p-2 hover:bg-slate-50"
-                    >
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-semibold text-ink">
-                        {initials(warga.blok)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-ink">{warga.nama}</span>
-                        <span className="block text-xs text-muted tabular">{fmtM3(usage)}</span>
-                      </span>
-                      <StatusBadge status={issue!} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {openIssues.length === 0 && (
+                  <p className="px-2 py-4 text-center text-sm text-muted">Semua sudah dicek.</p>
+                )}
+                <ul>
+                  {(showChecked ? stats.issues : openIssues).map((t) => (
+                    <li key={t.warga.id}>
+                      <button
+                        type="button"
+                        onClick={() => setReviewing(t)}
+                        className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-slate-50"
+                      >
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-semibold text-ink">
+                          {initials(t.warga.blok)}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-ink">{t.warga.nama}</span>
+                          <span className="block truncate text-xs text-muted tabular">
+                            {fmtM3(t.usage)}
+                            {t.average !== null && ` · rata-rata ${fmtM3(Math.round(t.average))}`}
+                          </span>
+                        </span>
+                        <StatusBadge status={t.reading.dicek_at ? 'checked' : t.issue} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {checkedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowChecked((v) => !v)}
+                    className="mt-1 w-full rounded-lg px-2 py-2 text-sm font-medium text-primary hover:bg-slate-50"
+                  >
+                    {showChecked ? 'Sembunyikan yang sudah dicek' : `Tampilkan ${checkedCount} yang sudah dicek`}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </Card>
@@ -303,6 +330,8 @@ export default function Dashboard() {
           </div>
         </Card>
       </div>
+
+      <CheckIssueDialog target={reviewing} onClose={() => setReviewing(null)} />
     </>
   )
 }

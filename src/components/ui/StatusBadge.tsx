@@ -25,7 +25,7 @@ export function Badge({ tone = 'neutral', children, className }: { tone?: BadgeT
   )
 }
 
-export type ReadingStatus = 'recorded' | 'pending' | 'queued' | 'conflict' | 'negative' | 'spike'
+export type ReadingStatus = 'recorded' | 'pending' | 'queued' | 'conflict' | 'negative' | 'spike' | 'checked'
 
 const STATUS: Record<ReadingStatus, { tone: BadgeTone; label: string }> = {
   recorded: { tone: 'success', label: 'Tercatat' },
@@ -34,6 +34,7 @@ const STATUS: Record<ReadingStatus, { tone: BadgeTone; label: string }> = {
   conflict: { tone: 'danger', label: 'Konflik' },
   negative: { tone: 'danger', label: 'Meteran turun' },
   spike: { tone: 'warning', label: 'Lonjakan' },
+  checked: { tone: 'primary', label: 'Sudah dicek' },
 }
 
 export function StatusBadge({ status, className }: { status: ReadingStatus; className?: string }) {

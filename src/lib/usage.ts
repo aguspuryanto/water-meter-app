@@ -9,6 +9,29 @@ export interface ReadingRow {
   meteran: number
   created_at?: string
   foto_path?: string | null
+  dicek_at?: string | null
+  dicek_oleh?: string | null
+  catatan_cek?: string | null
+}
+
+/** Spike rule, configurable in Akun → Deteksi pemakaian tidak wajar. */
+export interface SpikeConfig {
+  /** Flag when usage ≥ average × kali … */
+  kali: number
+  /** … and usage − average ≥ min_m3. */
+  min_m3: number
+}
+
+export const DEFAULT_SPIKE: SpikeConfig = { kali: 2, min_m3: 10 }
+
+export function normalizeSpike(v: unknown): SpikeConfig {
+  const o = (v ?? {}) as Partial<SpikeConfig>
+  const kali = Number(o.kali)
+  const min = Number(o.min_m3)
+  return {
+    kali: Number.isFinite(kali) && kali >= 1 ? kali : DEFAULT_SPIKE.kali,
+    min_m3: Number.isFinite(min) && min >= 0 ? min : DEFAULT_SPIKE.min_m3,
+  }
 }
 
 export const getBlokNumber = (blok: string) => {
@@ -30,8 +53,10 @@ export type UsageIssue = 'negative' | 'spike'
 export class ReadingIndex {
   private byWarga = new Map<string, Map<number, ReadingRow>>()
   readonly years: number[]
+  readonly spike: SpikeConfig
 
-  constructor(readings: ReadingRow[] = []) {
+  constructor(readings: ReadingRow[] = [], spike: SpikeConfig = DEFAULT_SPIKE) {
+    this.spike = spike
     const years = new Set<number>()
     for (const r of readings) {
       let m = this.byWarga.get(r.warga_id)
@@ -100,8 +125,14 @@ export class ReadingIndex {
     const u = this.usage(wargaId, p)
     if (u === null) return null
     if (u < 0) return 'negative'
-    if (isSpike(u, this.averageUsage(wargaId, p))) return 'spike'
+    if (isSpike(u, this.averageUsage(wargaId, p), this.spike)) return 'spike'
     return null
+  }
+
+  /** Issue that still needs attention: flagged and not yet marked as checked. */
+  openIssue(wargaId: string, p: Period): UsageIssue | null {
+    const issue = this.issue(wargaId, p)
+    return issue && !this.get(wargaId, p)?.dicek_at ? issue : null
   }
 
   /** Sum of valid (non-negative) consumption in period p for the given warga. */
@@ -119,6 +150,6 @@ export class ReadingIndex {
   }
 }
 
-/** Unusually high consumption: at least 2× the average and 10 m³ above it. */
-export const isSpike = (usage: number, average: number | null) =>
-  average !== null && usage >= average * 2 && usage - average >= 10
+/** Unusually high consumption compared with the house's own average. */
+export const isSpike = (usage: number, average: number | null, cfg: SpikeConfig = DEFAULT_SPIKE) =>
+  average !== null && usage >= average * cfg.kali && usage - average >= cfg.min_m3

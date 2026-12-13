@@ -57,7 +57,8 @@ export default function CatatMeter() {
       const value = queued?.meteran ?? ctx.existing?.meteran
       const usage = value !== undefined && ctx.previous ? value - ctx.previous.meteran : null
       const issue = ctx.existing && !queued ? index.issue(w.id, period) : null
-      const status: ReadingStatus = queued ? (queued.status === 'conflict' ? 'conflict' : 'queued') : issue ?? (ctx.existing ? 'recorded' : 'pending')
+      const flag: ReadingStatus | null = issue ? (ctx.existing?.dicek_at ? 'checked' : issue) : null
+      const status: ReadingStatus = queued ? (queued.status === 'conflict' ? 'conflict' : 'queued') : flag ?? (ctx.existing ? 'recorded' : 'pending')
       return { warga: w, ctx, queued, status, value, usage }
     })
   }, [wargas, index, queue, period])

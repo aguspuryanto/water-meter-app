@@ -71,6 +71,15 @@ export const readingApi = {
     if (error) throw error
     return data as MeterReading | null
   },
+  /** Mark a flagged reading as checked (or clear the mark with null). */
+  setChecked: async (id: string, check: { dicek_oleh: string; catatan_cek: string | null } | null) => {
+    const patch = check
+      ? { dicek_at: new Date().toISOString(), dicek_oleh: check.dicek_oleh, catatan_cek: check.catatan_cek }
+      : { dicek_at: null, dicek_oleh: null, catatan_cek: null }
+    const { data, error } = await supabase.from('meter_readings').update(patch).eq('id', id).select().single()
+    if (error) throw error
+    return data as MeterReading
+  },
   /** `foto_path` is only sent when a new photo was attached, so an existing photo is kept otherwise. */
   upsert: async (reading: Omit<MeterReading, 'id'>) => {
     const { data, error } = await supabase
@@ -97,5 +106,29 @@ export const photoApi = {
   remove: async (path: string) => {
     const { error } = await supabase.storage.from(PHOTO_BUCKET).remove([path])
     if (error) throw error
+  },
+}
+
+export interface AppSetting {
+  key: string
+  value: unknown
+  updated_at?: string
+  updated_by?: string | null
+}
+
+export const settingsApi = {
+  getAll: async () => {
+    const { data, error } = await supabase.from('app_settings').select('*')
+    if (error) throw error
+    return data as AppSetting[]
+  },
+  set: async (key: string, value: unknown, updatedBy: string | null) => {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .upsert({ key, value, updated_at: new Date().toISOString(), updated_by: updatedBy }, { onConflict: 'key' })
+      .select()
+      .single()
+    if (error) throw error
+    return data as AppSetting
   },
 }

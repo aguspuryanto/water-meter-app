@@ -14,7 +14,14 @@ export const meterReadingSchema = z.object({
 })
 
 export type Warga = z.infer<typeof wargaSchema> & { id: string; created_at?: string }
-export type MeterReading = z.infer<typeof meterReadingSchema> & { id: string; created_at?: string; foto_path?: string | null }
+export type MeterReading = z.infer<typeof meterReadingSchema> & {
+  id: string
+  created_at?: string
+  foto_path?: string | null
+  dicek_at?: string | null
+  dicek_oleh?: string | null
+  catatan_cek?: string | null
+}
 export type MeterReadingWithWarga = MeterReading & { warga: Warga | null }
 
 // Seed data for initial warga population

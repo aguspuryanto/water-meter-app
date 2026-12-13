@@ -11,6 +11,7 @@ import { Card, CardHeader, PageHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/StatusBadge'
 import { ConfirmDialog } from '../components/ui/Modal'
+import { SpikeSettingsCard } from '../components/domain/SpikeSettingsCard'
 import { clearPersistedCache } from '../lib/react-query'
 import { resolveConflict, syncReadingQueue } from '../lib/sync'
 import { pwa } from '../lib/pwa'
@@ -148,6 +149,8 @@ export default function Akun() {
             )}
           </div>
         </Card>
+
+        <SpikeSettingsCard />
 
         {/* Install */}
         <Card>

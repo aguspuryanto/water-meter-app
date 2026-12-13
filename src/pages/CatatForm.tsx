@@ -86,7 +86,7 @@ export default function CatatForm() {
         meteran: value,
         base: ctx.existing?.meteran ?? null,
         photo: photo ?? undefined,
-        oldPhotoPath: ctx.existing?.foto_path,
+        existing: ctx.existing,
       },
       {
         onSuccess: ({ outcome }) => {

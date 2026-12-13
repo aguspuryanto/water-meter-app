@@ -1,6 +1,6 @@
 import { fmtNum } from './format'
 import { formatPeriod, periodIndex, type Period } from './period'
-import { isSpike, type ReadingIndex, type ReadingRow } from './usage'
+import { isSpike, type ReadingIndex, type ReadingRow, type SpikeConfig } from './usage'
 
 export interface ReadingContext {
   existing?: ReadingRow
@@ -11,6 +11,7 @@ export interface ReadingContext {
   /** Earliest reading after the period (when correcting an older month). */
   next?: ReadingRow
   average: number | null
+  spike: SpikeConfig
 }
 
 export function readingContext(index: ReadingIndex, wargaId: string, p: Period): ReadingContext {
@@ -21,6 +22,7 @@ export function readingContext(index: ReadingIndex, wargaId: string, p: Period):
     previousIsAdjacent: !!previous && periodIndex(p) - periodIndex(previous) === 1,
     next: index.after(wargaId, p),
     average: index.averageUsage(wargaId, p),
+    spike: index.spike,
   }
 }
 
@@ -59,7 +61,7 @@ export function validateReading(value: number | null, ctx: ReadingContext): Read
   }
 
   const usage = previous ? value - previous.meteran : null
-  if (usage !== null && ctx.previousIsAdjacent && isSpike(usage, ctx.average)) {
+  if (usage !== null && ctx.previousIsAdjacent && isSpike(usage, ctx.average, ctx.spike)) {
     return {
       usage,
       warning: `Pemakaian jauh di atas rata-rata rumah ini (${fmtNum(Math.round(ctx.average!))} m³). Pastikan angka sudah benar.`,

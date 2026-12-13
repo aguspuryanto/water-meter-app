@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { readingApi, wargaApi } from '../services/api'
-import { sendReading } from '../lib/saveReading'
+import { readingApi, settingsApi, wargaApi } from '../services/api'
+import { sendReading, type ExistingRow } from '../lib/saveReading'
 import { pendingPhotos } from '../lib/photo'
-import { ReadingIndex, sortByBlok } from '../lib/usage'
+import { DEFAULT_SPIKE, ReadingIndex, normalizeSpike, sortByBlok, type SpikeConfig } from '../lib/usage'
 import { isNetworkError } from '../lib/errors'
 import { queueKey, readingQueue, type QueueInput } from '../lib/offlineQueue'
 import type { MeterReading, MeterReadingWithWarga, Warga } from '../types'
@@ -13,10 +13,21 @@ export const useWargaList = () =>
 
 export const useReadings = () => useQuery({ queryKey: ['readings'], queryFn: readingApi.getAll })
 
-/** Readings indexed per warga/period; consumption helpers live on the index. */
+/** Shared app settings. Falls back to defaults if the table is missing or unreachable. */
+export const useSettings = () =>
+  useQuery({ queryKey: ['settings'], queryFn: settingsApi.getAll, retry: 1, staleTime: 10 * 60 * 1000 })
+
+export function useSpikeConfig(): SpikeConfig {
+  const { data } = useSettings()
+  const raw = data?.find((s) => s.key === 'deteksi_lonjakan')?.value
+  return useMemo(() => (raw ? normalizeSpike(raw) : DEFAULT_SPIKE), [raw])
+}
+
+/** Readings indexed per warga/period; consumption and spike helpers live on the index. */
 export function useReadingIndex() {
   const { data } = useReadings()
-  return useMemo(() => new ReadingIndex(data ?? []), [data])
+  const spike = useSpikeConfig()
+  return useMemo(() => new ReadingIndex(data ?? [], spike), [data, spike])
 }
 
 export const useWargaMap = (wargas: Warga[] | undefined) =>
@@ -27,8 +38,8 @@ export type SaveOutcome = 'server' | 'queued'
 export interface SaveInput extends Omit<QueueInput, 'hasPhoto'> {
   /** New photo (already compressed); optional. */
   photo?: Blob
-  /** Photo currently on the server for this reading, replaced when a new photo is sent. */
-  oldPhotoPath?: string | null
+  /** Current server row for this reading (photo to replace, check mark to reset). */
+  existing?: ExistingRow | null
 }
 
 /**
@@ -39,7 +50,7 @@ export function useSaveReading() {
   const qc = useQueryClient()
   return useMutation({
     networkMode: 'always',
-    mutationFn: async ({ photo: newPhoto, oldPhotoPath, ...input }: SaveInput): Promise<{ outcome: SaveOutcome; row?: MeterReading }> => {
+    mutationFn: async ({ photo: newPhoto, existing, ...input }: SaveInput): Promise<{ outcome: SaveOutcome; row?: MeterReading }> => {
       const key = queueKey(input)
       const earlier = readingQueue.getSnapshot().find((q) => q.key === key)
       // Keep a photo that was queued earlier for this reading if no new one is attached.
@@ -53,7 +64,7 @@ export function useSaveReading() {
 
       if (!navigator.onLine) return queue()
       try {
-        const row = await sendReading(input, photo, oldPhotoPath)
+        const row = await sendReading(input, photo, existing)
         readingQueue.remove(key) // a newer server value supersedes any older queued one
         if (earlier?.hasPhoto) pendingPhotos.remove(key).catch(() => {})
         return { outcome: 'server', row }
@@ -73,6 +84,19 @@ export function useSaveReading() {
         )
         return [...rest, { ...row, warga }]
       })
+      qc.invalidateQueries({ queryKey: ['readings'] })
+    },
+  })
+}
+
+/** Mark / unmark a flagged reading as checked. Needs a connection. */
+export function useSetChecked() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, check }: { id: string; check: { dicek_oleh: string; catatan_cek: string | null } | null }) =>
+      readingApi.setChecked(id, check),
+    onSuccess: (row) => {
+      qc.setQueryData<MeterReadingWithWarga[]>(['readings'], (old) => old?.map((r) => (r.id === row.id ? { ...r, ...row } : r)))
       qc.invalidateQueries({ queryKey: ['readings'] })
     },
   })

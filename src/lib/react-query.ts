@@ -14,7 +14,7 @@ export const queryClient = new QueryClient({
  * Keep the last server copy of warga and readings on the device so the app
  * opens (read-only) without a connection. Data is refetched whenever online.
  */
-const PERSISTED = ['warga', 'readings']
+const PERSISTED = ['warga', 'readings', 'settings']
 const PREFIX = 'wm.cache.v1.'
 
 export function setupQueryPersistence() {
