@@ -16,6 +16,7 @@ import { NoWaterCard } from '../components/domain/NoWaterCard'
 import { clearPersistedCache } from '../lib/react-query'
 import { resolveConflict, syncReadingQueue } from '../lib/sync'
 import { pwa } from '../lib/pwa'
+import { supportsBackgroundSync } from '../lib/backgroundSync'
 import { errorMessage } from '../lib/errors'
 import { fmtNum, timeAgo } from '../lib/format'
 import { formatPeriod } from '../lib/period'
@@ -96,7 +97,11 @@ export default function Akun() {
         <Card id="antrean" className="scroll-mt-20">
           <CardHeader
             title="Pencatatan belum terkirim"
-            description="Disimpan di perangkat ini saat offline. Dikirim otomatis ketika online."
+            description={
+              supportsBackgroundSync()
+                ? 'Disimpan di perangkat ini saat offline. Dikirim otomatis ketika online, juga saat aplikasi sudah ditutup (selama login masih aktif).'
+                : 'Disimpan di perangkat ini saat offline. Dikirim otomatis ketika online dan aplikasi terbuka.'
+            }
             action={
               queue.some((q) => q.status === 'pending') && (
                 <Button size="sm" variant="primary" icon={<CloudUpload size={15} />} onClick={syncNow} loading={busy === 'sync'} disabled={!online}>

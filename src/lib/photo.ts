@@ -1,3 +1,5 @@
+import { idbTx } from './idb'
+
 /**
  * Meter photos: compressed on the phone before upload, and kept in IndexedDB
  * while offline (localStorage is too small for images).
@@ -41,38 +43,11 @@ export const PHOTO_BUCKET = 'meter-photos'
 export const photoPath = (r: { warga_id: string; tahun: number; bulan: number }) =>
   `${r.tahun}/${String(r.bulan).padStart(2, '0')}/${r.warga_id}-${Date.now()}.jpg`
 
-// ---------- IndexedDB store for photos waiting to be uploaded ----------
-
-const DB_NAME = 'wm-photos'
-const STORE = 'photos'
-
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE)
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error ?? new Error('Penyimpanan perangkat tidak tersedia.'))
-  })
-}
-
-async function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<T> {
-  const db = await openDb()
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const t = db.transaction(STORE, mode)
-      const req = run(t.objectStore(STORE))
-      t.oncomplete = () => resolve(req.result as T)
-      t.onerror = () => reject(t.error ?? new Error('Gagal menyimpan foto di perangkat.'))
-      t.onabort = () => reject(t.error ?? new Error('Gagal menyimpan foto di perangkat.'))
-    })
-  } finally {
-    db.close()
-  }
-}
+// ---------- Photos waiting to be uploaded (IndexedDB, shared with the service worker) ----------
 
 export const pendingPhotos = {
   /** Throws when the device refuses to store: callers must not report success. */
-  put: (key: string, blob: Blob) => tx<IDBValidKey>('readwrite', (s) => s.put(blob, key)),
-  get: (key: string) => tx<Blob | undefined>('readonly', (s) => s.get(key)),
-  remove: (key: string) => tx<undefined>('readwrite', (s) => s.delete(key)),
+  put: (key: string, blob: Blob) => idbTx<IDBValidKey>('photos', 'readwrite', (s) => s.put(blob, key)),
+  get: (key: string) => idbTx<Blob | undefined>('photos', 'readonly', (s) => s.get(key)),
+  remove: (key: string) => idbTx<undefined>('photos', 'readwrite', (s) => s.delete(key)),
 }
