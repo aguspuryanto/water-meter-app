@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { readingApi, settingsApi, wargaApi } from '../services/api'
 import { sendReading, type ExistingRow } from '../lib/saveReading'
 import { pendingPhotos } from '../lib/photo'
-import { DEFAULT_SPIKE, ReadingIndex, normalizeSpike, sortByBlok, type SpikeConfig } from '../lib/usage'
+import { DEFAULT_NO_WATER, DEFAULT_SPIKE, ReadingIndex, getBlokNumber, normalizeNoWater, normalizeSpike, sortByBlok, type SpikeConfig } from '../lib/usage'
 import { isNetworkError } from '../lib/errors'
 import { queueKey, readingQueue, type QueueInput } from '../lib/offlineQueue'
 import type { MeterReading, MeterReadingWithWarga, Warga } from '../types'
@@ -21,6 +21,22 @@ export function useSpikeConfig(): SpikeConfig {
   const { data } = useSettings()
   const raw = data?.find((s) => s.key === 'deteksi_lonjakan')?.value
   return useMemo(() => (raw ? normalizeSpike(raw) : DEFAULT_SPIKE), [raw])
+}
+
+/** Blok numbers of houses that do not use water (Akun → Rumah tidak memakai air). */
+export function useNoWaterBloks(): number[] {
+  const { data } = useSettings()
+  const raw = data?.find((s) => s.key === 'rumah_tanpa_air')?.value
+  return useMemo(() => (raw ? normalizeNoWater(raw) : DEFAULT_NO_WATER), [raw])
+}
+
+/** Predicate: does this warga's house use no water? */
+export function useIsNoWater() {
+  const bloks = useNoWaterBloks()
+  return useMemo(() => {
+    const set = new Set(bloks)
+    return (w: Pick<Warga, 'blok'>) => set.has(getBlokNumber(w.blok))
+  }, [bloks])
 }
 
 /** Readings indexed per warga/period; consumption and spike helpers live on the index. */

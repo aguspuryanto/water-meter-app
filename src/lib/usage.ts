@@ -24,6 +24,14 @@ export interface SpikeConfig {
 
 export const DEFAULT_SPIKE: SpikeConfig = { kali: 2, min_m3: 10 }
 
+/** Houses that do not use water: their meter stays the same every month. */
+export const DEFAULT_NO_WATER = [16, 21, 24]
+
+export function normalizeNoWater(v: unknown): number[] {
+  const list = (v as { bloks?: unknown } | null)?.bloks
+  return Array.isArray(list) ? list.map(Number).filter((n) => Number.isInteger(n) && n > 0) : DEFAULT_NO_WATER
+}
+
 export function normalizeSpike(v: unknown): SpikeConfig {
   const o = (v ?? {}) as Partial<SpikeConfig>
   const kali = Number(o.kali)

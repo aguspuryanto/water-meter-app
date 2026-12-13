@@ -23,7 +23,8 @@ npm run lint
 ## Aturan data
 - Pemakaian bulan M = meteran M − meteran bulan sebelumnya (lintas tahun).
 - Meteran baru tidak boleh lebih kecil dari meteran sebelumnya (atau lebih besar dari bulan sesudahnya saat mengoreksi bulan lama).
-- Laporan WA: blok 16, 21, 24 selalu `1`; pemakaian 0 ditulis `1`; data kosong `xx`.
+- Rumah tidak memakai air (default B16, B21, B24; diatur di Akun, tersimpan di `app_settings` kunci `rumah_tanpa_air`): tidak wajib dicatat, dilewati saat "Lanjut", tidak ditandai lonjakan, dan di Laporan WA selalu `1`.
+- Laporan WA: pemakaian 0 ditulis `1`; data kosong `xx`.
 
 ## Foto bukti meter
 - Jalankan sekali [docs/migrations/001_meter_photos.sql](docs/migrations/001_meter_photos.sql) di Supabase → SQL Editor (kolom `meter_readings.foto_path` + bucket privat `meter-photos`).

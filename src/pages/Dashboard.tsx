@@ -12,7 +12,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react'
-import { useReadingIndex, useReadings, useWargaList } from '../hooks/useData'
+import { useIsNoWater, useReadingIndex, useReadings, useWargaList } from '../hooks/useData'
 import { usePeriodParam } from '../hooks/usePeriodParam'
 import { Card, CardHeader, PageHeader } from '../components/ui/Card'
 import { StatCard } from '../components/ui/StatCard'
@@ -32,6 +32,7 @@ export default function Dashboard() {
   const { data: wargas, isLoading: loadingWarga } = useWargaList()
   const { data: readings, isLoading: loadingReadings, isError } = useReadings()
   const index = useReadingIndex()
+  const isNoWater = useIsNoWater()
   const loading = loadingWarga || loadingReadings
   const [reviewing, setReviewing] = useState<IssueTarget | null>(null)
   const [showChecked, setShowChecked] = useState(false)
@@ -40,14 +41,17 @@ export default function Dashboard() {
     const list = wargas ?? []
     const ids = list.map((w) => w.id)
     const prev = prevPeriod(period)
-    const recorded = list.filter((w) => index.get(w.id, period)).length
+    // Houses without water use are not required each month.
+    const required = list.filter((w) => !isNoWater(w))
+    const recorded = required.filter((w) => index.get(w.id, period)).length
     const now = index.total(ids, period)
     const before = index.total(ids, prev)
     let ytd = 0
     for (let m = 1; m <= period.bulan; m++) ytd += index.total(ids, { tahun: period.tahun, bulan: m }).total
 
     const issues: IssueTarget[] = list.flatMap((w) => {
-      const issue = index.issue(w.id, period)
+      const raw = index.issue(w.id, period)
+      const issue = raw === 'spike' && isNoWater(w) ? null : raw
       const reading = index.get(w.id, period)
       return issue && reading
         ? [{ warga: w, reading, issue, usage: index.usage(w.id, period), average: index.averageUsage(w.id, period) }]
@@ -65,8 +69,8 @@ export default function Dashboard() {
       return { label: MONTHS_SHORT[i], current: cur.count ? cur.total : null, previous: old.count ? old.total : null }
     })
 
-    return { total: list.length, recorded, pending: list.length - recorded, now, before, ytd, issues, top, chart }
-  }, [wargas, index, period])
+    return { total: required.length, registered: list.length, recorded, pending: required.length - recorded, now, before, ytd, issues, top, chart }
+  }, [wargas, index, period, isNoWater])
 
   const recent = useMemo(
     () =>
@@ -148,7 +152,7 @@ export default function Dashboard() {
           unit="m³"
           tone="neutral"
           loading={loading}
-          hint={`${stats.total} rumah terdaftar`}
+          hint={`${stats.registered} rumah terdaftar`}
         />
       </section>
 

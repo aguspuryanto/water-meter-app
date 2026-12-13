@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Check, Copy, Download, FileSpreadsheet, MessageCircle, Send } from 'lucide-react'
-import { useReadingIndex, useReadings, useWargaList } from '../hooks/useData'
+import { useNoWaterBloks, useReadingIndex, useReadings, useWargaList } from '../hooks/useData'
 import { useToast } from '../hooks/useToast'
 import { Card, CardHeader, PageHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -14,8 +14,6 @@ import { fmtNum } from '../lib/format'
 import { cn } from '../lib/cn'
 import type { Warga } from '../types'
 
-// Blok yang tidak menggunakan air — nilai laporan selalu 1
-const BLOK_TETAP_SATU = [16, 21, 24]
 
 type Row = {
   wargaId: string
@@ -72,6 +70,8 @@ function WhatsAppReport({ wargas, index }: { wargas: Warga[]; index: ReadingInde
   const [manualBold, setManualBold] = useState<Set<string>>(new Set())
   const [copied, setCopied] = useState(false)
   const toast = useToast()
+  // Blok yang tidak menggunakan air — nilai laporan selalu 1 (Akun → Rumah tidak memakai air)
+  const BLOK_TETAP_SATU = useNoWaterBloks()
 
   const rows: Row[] = useMemo(
     () =>
@@ -84,7 +84,7 @@ function WhatsAppReport({ wargas, index }: { wargas: Warga[]; index: ReadingInde
           if (BLOK_TETAP_SATU.includes(blokNumber) || usage === 0) usage = 1
           return { wargaId: w.id, blok: `B${blokNumber}`, nama: w.nama, usage }
         }),
-    [wargas, index, periode],
+    [wargas, index, periode, BLOK_TETAP_SATU],
   )
 
   const isBold = (row: Row) => row.usage === 'xx' || manualBold.has(row.wargaId)
@@ -133,7 +133,7 @@ function WhatsAppReport({ wargas, index }: { wargas: Warga[]; index: ReadingInde
         <PeriodPicker value={periode} onChange={setPeriode} years={index.years} />
         <p className="mt-3 text-[13px] text-muted">
           Pemakaian = meteran {namaBulan} − meteran {MONTHS[prevPeriod(periode).bulan - 1]}
-          {periode.bulan === 1 ? ` ${periode.tahun - 1}` : ''}. Blok 16, 21 dan 24 selalu ditulis 1; pemakaian 0 ditulis 1.
+          {periode.bulan === 1 ? ` ${periode.tahun - 1}` : ''}. Blok {BLOK_TETAP_SATU.join(', ') || '—'} (tidak memakai air) selalu ditulis 1; pemakaian 0 ditulis 1.
         </p>
       </Card>
 

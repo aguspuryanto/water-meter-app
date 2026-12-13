@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Database, Gauge, Pencil, Plus, SearchX, Trash2, Users } from 'lucide-react'
-import { useReadingIndex, useReadings, useWargaList } from '../hooks/useData'
+import { useIsNoWater, useReadingIndex, useReadings, useWargaList } from '../hooks/useData'
 import { useReadingQueue } from '../hooks/useStores'
 import { useToast } from '../hooks/useToast'
 import { wargaApi } from '../services/api'
@@ -43,6 +43,7 @@ export default function Warga() {
   const { data: readings } = useReadings()
   const index = useReadingIndex()
   const queue = useReadingQueue()
+  const isNoWater = useIsNoWater()
   const [period] = useState(currentPeriod)
 
   const [q, setQ] = useState('')
@@ -66,17 +67,19 @@ export default function Warga() {
         ? 'recorded'
         : queued.has(queueKey({ warga_id: w.id, ...period }))
           ? 'queued'
-          : 'pending'
+          : isNoWater(w)
+            ? 'nowater'
+            : 'pending'
       return { warga: w, latest, lastUsage: latest ? index.usage(w.id, latest) : null, status }
     })
-  }, [wargas, index, queue, period])
+  }, [wargas, index, queue, period, isNoWater])
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase()
     return rows.filter(
       (r) =>
         (!term || `${r.warga.blok} ${r.warga.nama}`.toLowerCase().includes(term)) &&
-        (filter === 'all' || (filter === 'recorded' ? r.status === 'recorded' : r.status !== 'recorded')),
+        (filter === 'all' || (filter === 'recorded' ? r.status === 'recorded' : r.status !== 'recorded' && r.status !== 'nowater')),
     )
   }, [rows, q, filter])
 

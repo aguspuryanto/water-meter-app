@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Camera, ChevronRight, ListChecks, Rows3, SearchX, Users } from 'lucide-react'
-import { useReadingIndex, useReadings, useSaveReading, useWargaList } from '../hooks/useData'
+import { useIsNoWater, useReadingIndex, useReadings, useSaveReading, useWargaList } from '../hooks/useData'
 import { usePeriodParam } from '../hooks/usePeriodParam'
 import { useReadingQueue } from '../hooks/useStores'
 import { useToast } from '../hooks/useToast'
@@ -30,6 +30,8 @@ interface Row {
   status: ReadingStatus
   value?: number
   usage: number | null
+  /** House does not use water: not required each month. */
+  noWater: boolean
 }
 
 export default function CatatMeter() {
@@ -39,6 +41,7 @@ export default function CatatMeter() {
   const { isLoading: loadingReadings } = useReadings()
   const index = useReadingIndex()
   const queue = useReadingQueue()
+  const isNoWater = useIsNoWater()
 
   const [mode, setModeState] = useState<Mode>(() => (localStorage.getItem(MODE_KEY) === 'batch' ? 'batch' : 'list'))
   const [filter, setFilter] = useState<Filter>(params.get('filter') === 'belum' ? 'todo' : 'all')
@@ -56,23 +59,28 @@ export default function CatatMeter() {
       const queued = byKey.get(queueKey({ warga_id: w.id, ...period }))
       const value = queued?.meteran ?? ctx.existing?.meteran
       const usage = value !== undefined && ctx.previous ? value - ctx.previous.meteran : null
-      const issue = ctx.existing && !queued ? index.issue(w.id, period) : null
+      const noWater = isNoWater(w)
+      const rawIssue = ctx.existing && !queued ? index.issue(w.id, period) : null
+      const issue = noWater && rawIssue === 'spike' ? null : rawIssue
       const flag: ReadingStatus | null = issue ? (ctx.existing?.dicek_at ? 'checked' : issue) : null
-      const status: ReadingStatus = queued ? (queued.status === 'conflict' ? 'conflict' : 'queued') : flag ?? (ctx.existing ? 'recorded' : 'pending')
-      return { warga: w, ctx, queued, status, value, usage }
+      const status: ReadingStatus = queued ? (queued.status === 'conflict' ? 'conflict' : 'queued') : flag ?? (ctx.existing ? 'recorded' : noWater ? 'nowater' : 'pending')
+      return { warga: w, ctx, queued, status, value, usage, noWater }
     })
-  }, [wargas, index, queue, period])
+  }, [wargas, index, queue, period, isNoWater])
 
-  const done = rows.filter((r) => r.value !== undefined).length
-  const total = rows.length
-  const firstTodo = rows.find((r) => r.value === undefined)
+  // Houses without water use are not required every month.
+  const required = rows.filter((r) => !r.noWater)
+  const done = required.filter((r) => r.value !== undefined).length
+  const total = required.length
+  const exempt = rows.length - required.length
+  const firstTodo = required.find((r) => r.value === undefined)
 
   const visible = useMemo(() => {
     const term = q.trim().toLowerCase()
     return rows.filter(
       (r) =>
         (!term || `${r.warga.blok} ${r.warga.nama}`.toLowerCase().includes(term)) &&
-        (filter === 'all' || (filter === 'todo' ? r.value === undefined : r.value !== undefined)),
+        (filter === 'all' || (filter === 'todo' ? r.value === undefined && !r.noWater : r.value !== undefined)),
     )
   }, [rows, q, filter])
 
@@ -95,6 +103,7 @@ export default function CatatMeter() {
             <p className="text-lg font-semibold text-ink tabular">
               {done} dari {total} rumah tercatat
             </p>
+            {exempt > 0 && <p className="text-[13px] text-muted">{exempt} rumah tidak memakai air tidak wajib dicatat</p>}
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progres pencatatan">
               <div className="h-full rounded-full bg-success transition-all" style={{ width: `${pct}%` }} />
             </div>
@@ -117,7 +126,7 @@ export default function CatatMeter() {
             onChange={setFilter}
             className="flex-1 sm:flex-none"
             options={[
-              { value: 'all', label: `Semua ${total}` },
+              { value: 'all', label: `Semua ${rows.length}` },
               { value: 'todo', label: `Belum ${total - done}` },
               { value: 'done', label: `Sudah ${done}` },
             ]}
@@ -136,7 +145,7 @@ export default function CatatMeter() {
 
       {loading ? (
         <ListSkeleton rows={8} />
-      ) : total === 0 ? (
+      ) : rows.length === 0 ? (
         <Card>
           <EmptyState
             icon={<Users size={22} />}

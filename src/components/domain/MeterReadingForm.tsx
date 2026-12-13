@@ -12,6 +12,8 @@ interface MeterReadingFormProps {
   period: Period
   ctx: ReadingContext
   queued?: QueuedReading
+  /** House does not use water: prefill with the previous reading. */
+  noWater?: boolean
   saving: boolean
   photoTitle: string
   onSubmit: (value: number, photo: Blob | null) => void
@@ -21,8 +23,8 @@ interface MeterReadingFormProps {
  * Field-operator form: previous reading → one large numeric input → live
  * consumption → save. Invalid readings (lower than the previous one) cannot be saved.
  */
-export function MeterReadingForm({ period, ctx, queued, saving, photoTitle, onSubmit }: MeterReadingFormProps) {
-  const initial = queued?.meteran ?? ctx.existing?.meteran
+export function MeterReadingForm({ period, ctx, queued, noWater, saving, photoTitle, onSubmit }: MeterReadingFormProps) {
+  const initial = queued?.meteran ?? ctx.existing?.meteran ?? (noWater ? ctx.previous?.meteran : undefined)
   const [raw, setRaw] = useState(initial !== undefined ? String(initial) : '')
   const [touched, setTouched] = useState(false)
   const [photo, setPhoto] = useState<Blob | null>(null)
@@ -65,6 +67,12 @@ export function MeterReadingForm({ period, ctx, queued, saving, photoTitle, onSu
           </div>
         )}
       </div>
+      {noWater && (
+        <p className="flex items-start gap-2 border-b border-line bg-primary-soft px-4 py-2.5 text-[13px] text-primary sm:px-6">
+          <Info size={15} className="mt-0.5 shrink-0" aria-hidden />
+          Rumah ini tidak memakai air dan tidak wajib dicatat. Angka bulan lalu sudah terisi — ubah bila berbeda.
+        </p>
+      )}
       {!ctx.previous && (
         <p className="flex items-start gap-2 border-b border-line bg-slate-50 px-4 py-2.5 text-[13px] text-muted sm:px-6">
           <Info size={15} className="mt-0.5 shrink-0" aria-hidden />

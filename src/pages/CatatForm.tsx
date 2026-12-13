@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, CloudOff, PartyPopper, UserX } from 'lucide-react'
-import { useReadingIndex, useReadings, useSaveReading, useWargaList, type SaveOutcome } from '../hooks/useData'
+import { useIsNoWater, useReadingIndex, useReadings, useSaveReading, useWargaList, type SaveOutcome } from '../hooks/useData'
 import { usePeriodParam } from '../hooks/usePeriodParam'
 import { useReadingQueue } from '../hooks/useStores'
 import { useToast } from '../hooks/useToast'
@@ -34,6 +34,7 @@ export default function CatatForm() {
   const queue = useReadingQueue()
   const save = useSaveReading()
   const toast = useToast()
+  const isNoWater = useIsNoWater()
   const [saved, setSaved] = useState<{ key: string; result: Saved } | null>(null)
 
   const list = useMemo(() => wargas ?? [], [wargas])
@@ -45,9 +46,12 @@ export default function CatatForm() {
 
   const queuedKeys = useMemo(() => new Set(queue.map((q) => q.key)), [queue])
   const isDone = (id: string) => !!index.get(id, period) || queuedKeys.has(queueKey({ warga_id: id, ...period }))
-  // Next house still to record, continuing in blok order and wrapping around.
-  const nextTodo = list.length ? [...list.slice(pos + 1), ...list.slice(0, Math.max(pos, 0))].find((w) => !isDone(w.id)) : undefined
-  const doneCount = list.filter((w) => isDone(w.id)).length
+  // Houses without water use are not required, so "Lanjut" skips them.
+  const required = list.filter((w) => !isNoWater(w))
+  const nextTodo = list.length
+    ? [...list.slice(pos + 1), ...list.slice(0, Math.max(pos, 0))].find((w) => !isNoWater(w) && !isDone(w.id))
+    : undefined
+  const doneCount = required.filter((w) => isDone(w.id)).length
 
   const linkTo = (id: string) => `/catat/${id}${periodSearch(period)}`
   const result = saved?.key === key ? saved.result : null
@@ -139,7 +143,7 @@ export default function CatatForm() {
             next={nextTodo ? { label: `${nextTodo.blok} · ${nextTodo.nama}`, onClick: () => navigate(linkTo(nextTodo.id)) } : undefined}
             listHref={`/catat${periodSearch(period)}`}
             done={doneCount}
-            total={list.length}
+            total={required.length}
           />
         ) : (
           <MeterReadingForm
@@ -147,6 +151,7 @@ export default function CatatForm() {
             period={period}
             ctx={ctx}
             queued={queued}
+            noWater={isNoWater(warga)}
             saving={save.isPending}
             photoTitle={`${warga.blok} · ${warga.nama} — ${formatPeriod(period)}`}
             onSubmit={onSubmit}

@@ -10,7 +10,9 @@ export type ExistingRow = Pick<MeterReading, 'meteran'> & Partial<Pick<MeterRead
  * references the photo once the upload succeeded; a failed write removes the orphan upload.
  * A "sudah dicek" mark is cleared when the number changes, so the new value gets checked again.
  */
-export async function sendReading(row: Row, photo?: Blob, existing?: ExistingRow | null): Promise<MeterReading> {
+export async function sendReading(input: Row, photo?: Blob, existing?: ExistingRow | null): Promise<MeterReading> {
+  // Only real table columns: callers may pass objects carrying app-only fields (e.g. `base`).
+  const row: Row = { warga_id: input.warga_id, bulan: input.bulan, tahun: input.tahun, meteran: input.meteran }
   const foto_path = photo ? await photoApi.upload(photoPath(row), photo) : undefined
   const resetCheck = existing?.dicek_at && existing.meteran !== row.meteran
   let saved: MeterReading
